@@ -300,7 +300,7 @@ module Arel
         return unless pk
 
         # Prefer deterministic vs a simple `(SELECT NULL)` expr.
-        o.orders = [pk.asc]
+        o.orders = pk.map(&:asc)
       end
 
       def distinct_One_As_One_Is_So_Not_Fetch(o)
@@ -328,22 +328,14 @@ module Arel
       def primary_Key_From_Table(t)
         return unless t
 
-        primary_keys = @connection.schema_cache.primary_keys(t.name)
-        column_name = nil
+        cache = @connection.schema_cache
+        pk = cache.primary_keys(t.name) || cache.columns_hash(t.name).first.try(:second).try(:name)
 
-        case primary_keys
-        when NilClass
-          column_name = @connection.schema_cache.columns_hash(t.name).first.try(:second).try(:name)
-        when String
-          column_name = primary_keys
-        when Array
-          candidate_columns = @connection.schema_cache.columns_hash(t.name).slice(*primary_keys).values
-          candidate_column = candidate_columns.find(&:is_identity?)
-          candidate_column ||= candidate_columns.first
-          column_name = candidate_column.try(:name)
-        end
+        return if pk.nil?
 
-        column_name ? t[column_name] : nil
+        return [t[pk]] unless pk.is_a?(Array)
+
+        pk.map { |c| t[c] }
       end
 
       def remote_server_table_name(o)
